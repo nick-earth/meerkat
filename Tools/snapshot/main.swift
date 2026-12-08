@@ -46,3 +46,18 @@ MainActor.assumeIsolated {
     }
 }
 
+
+// With --menubar (for the media pack), the menu bar item too: four servers up, the busy one mid-hop, in white for a
+// dark menu bar and black for a light one, at 8× so it stays sharp.
+if CommandLine.arguments.contains("--menubar") {
+    var poses = (0..<4).map { _ in Art.Pose(up: 1) }
+    poses[0] = Art.hop(0, at: 0.1)
+    for (name, gray) in [("dark", 1.0), ("light", 0.0)] {
+        let zoom: CGFloat = 8, w = Int(Art.width * zoom), h = Int((Art.height + Art.headroom) * zoom)
+        let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: zoom, y: -zoom); c.translateBy(x: 0, y: Art.headroom)
+        Art.drawBar(c, poses: poses, ink: CGColor(gray: gray, alpha: 1))
+        save(c.makeImage()!, "\(out)/menubar-\(name).png")
+    }
+}
