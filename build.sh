@@ -12,10 +12,11 @@ ARCHS="arm64 x86_64"
 FLAGS=""
 if [ "$MODE" = release ]; then
   # One-time setup: 1. a "Developer ID Application" certificate for team SWL693359D in the keychain
-  # 2. an App Store Connect API key saved for notarizing (the same one Giraffe uses works):
-  #    xcrun notarytool store-credentials meerkat --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-id>
+  # 2. the team's App Store Connect API key saved for notarizing. It belongs to the whole team, not one app, and is
+  #    saved under the name "giraffe" because Giraffe came first:
+  #    xcrun notarytool store-credentials giraffe --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-id>
   TEAM="${TEAM:-SWL693359D}"
-  PROFILE="${NOTARY_PROFILE:-meerkat}"
+  PROFILE="${NOTARY_PROFILE:-giraffe}"
   IDENTITY="$(security find-identity -v -p codesigning | sed -n "s/.*\"\(Developer ID Application: .* ($TEAM)\)\"/\1/p" | head -1)"
   [ -n "$IDENTITY" ] || { echo "No \"Developer ID Application\" certificate for team $TEAM on this Mac." >&2; exit 1; }
   # GitHub Actions passes the key itself (NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER); on a Mac it's the saved profile.
@@ -40,6 +41,25 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Meerkat.iconset
 swiftc -swift-version 5 -parse-as-library Sources/Art.swift Tools/make-icon.swift -o build/make-icon
 build/make-icon build/Meerkat.iconset
 iconutil -c icns build/Meerkat.iconset -o "$APP/Contents/Resources/Meerkat.icns"
+# Light, dark and tinted versions (macOS 26+) need actool, which only comes with full Xcode 26 or later.
+rm -rf build/Meerkat.icon build/icon-out
+build/make-icon layers build/Meerkat.icon
+THEMED=""
+if xcrun --find actool >/dev/null 2>&1; then
+  mkdir -p build/icon-out
+  xcrun actool "$PWD/build/Meerkat.icon" --compile "$PWD/build/icon-out" --app-icon Meerkat --platform macosx --target-device mac \
+    --minimum-deployment-target 15.0 --output-partial-info-plist "$PWD/build/icon-out/partial.plist" \
+    --output-format human-readable-text --errors --warnings || true
+  # actool can fail and still exit 0, so look for what it should have made.
+  if [ -f build/icon-out/Assets.car ]; then
+    cp build/icon-out/Assets.car "$APP/Contents/Resources/"
+    THEMED="<key>CFBundleIconName</key><string>Meerkat</string>"
+  else
+    echo "actool made no Assets.car" >&2; exit 1
+  fi
+else
+  echo "No Xcode here: using the light icon only"
+fi
 
 SLICES=""
 for ARCH in $ARCHS; do
@@ -57,6 +77,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$ID</string>
   <key>CFBundleExecutable</key><string>$NAME</string>
   <key>CFBundleIconFile</key><string>Meerkat</string>
+  $THEMED
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>

@@ -1,4 +1,4 @@
-# Every pull request and every push to main: build the app on a Mac and check it runs.
+# Every pull request and every push to main: build the app on a Mac and run all the checks.
 name: Check
 on:
   pull_request:
@@ -21,6 +21,8 @@ jobs:
         run: |
           lipo -archs build/Meerkat.app/Contents/MacOS/Meerkat | grep -q "x86_64 arm64\|arm64 x86_64"
           codesign --verify --strict --verbose build/Meerkat.app
+      - name: Updates can't be faked, and Stop only touches the process it found
+        run: ./test.sh
       - name: It finds a server listening on a port
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &

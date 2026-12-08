@@ -175,6 +175,13 @@ final class ServerStore: ObservableObject {
 
     func panelClosed() { panelOpen = false }
 
+    #if SNAPSHOT
+    /// Made-up servers for Tools/snapshot, so its pictures never show what's running on the Mac that drew them.
+    func show(_ servers: [Server], others: [Server], busy: Set<ProcessKey>, stats: [ProcessKey: Stats], hovered: ProcessKey?) {
+        self.servers = servers; self.others = others; self.busy = busy; self.stats = stats; self.hovered = hovered
+    }
+    #endif
+
     func setOpenAtLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }

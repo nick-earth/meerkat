@@ -18,6 +18,13 @@ Meerkat keeps a lookout in your menu bar: one meerkat for each dev server runnin
 
 It lives only in the menu bar, with no window or Dock icon, and opening it never takes focus from the app you're in.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
+    <img src="docs/panel-light.png" width="388" alt="Meerkat's panel listing four dev servers with their ports, tools, uptime and memory, and two other listening processes">
+  </picture>
+</p>
+
 ## Install
 
 Download `Meerkat.dmg` from the [latest release](https://github.com/nick-earth/meerkat/releases/latest), open it and drag Meerkat to Applications. Needs macOS 15 or later.
@@ -49,10 +56,17 @@ Each release's notes also list the files' SHA-256 checksums.
 ./build.sh install   # build and copy to /Applications
 ```
 
-Needs only the Command Line Tools (`xcode-select --install`). To see what Meerkat would show without opening it:
+Needs the Command Line Tools (`xcode-select --install`). With Xcode 26 or later installed too, the icon also gets its dark and tinted versions for macOS 26. To see what Meerkat would show without opening it:
 
 ```bash
 build/Meerkat.app/Contents/MacOS/Meerkat --list
+```
+
+To run the checks (updates can't be faked, Stop only touches the process it found, the menu bar item keeps its size), and to redraw the README pictures:
+
+```bash
+./test.sh
+Tools/snapshot/snapshot.sh
 ```
 
 ## Release

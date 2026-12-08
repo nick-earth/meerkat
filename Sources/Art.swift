@@ -55,7 +55,7 @@ enum Art {
     // MARK: The app icon
 
     /// The app's terracotta moved towards white (above 0) or black (below 0).
-    private static func tint(_ a: CGFloat) -> CGColor {
+    static func tint(_ a: CGFloat) -> CGColor {
         let base: [CGFloat] = [228, 102, 58]
         let c = base.map { v in (a >= 0 ? v + (255 - v) * a : v * (1 + a)) / 255 }
         return CGColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: 1)
@@ -66,24 +66,33 @@ enum Art {
     static let family: [(nose: CGFloat, top: CGFloat, size: CGFloat, pale: CGFloat)] =
         [(430, 300, 10.5, 0.30), (905, 90, 12.4, 0.40), (650, 170, 12, 0.50), (560, 430, 14, 0.64), (860, 390, 14, 0.78)]
 
+    /// The icon's tile: its top and bottom colours, and its corner on the 1024 tile.
+    static let tileTop: CGFloat = 0.12, tileBottom: CGFloat = -0.04, tileCorner: CGFloat = 231
+
+    /// The icon's pieces back to front, on the 1024 tile with y down (the canvas Icon Composer uses too): each one shape
+    /// in one colour, given as how far it sits from the terracotta (see `tint`). Tools/make-icon.swift turns these into
+    /// the light, dark and tinted icon for macOS 26.
+    static let iconParts: [(name: String, path: CGPath, tint: CGFloat)] = family.enumerated().flatMap { i, m -> [(name: String, path: CGPath, tint: CGFloat)] in
+        let place = CGAffineTransform(translationX: m.nose - 42.6 * m.size, y: m.top).scaledBy(x: m.size, y: m.size)
+        let face = CGMutablePath(); face.addPath(moved(patch, place)); face.addPath(moved(nose, place))
+        return [("meerkat\(i + 1)-body", moved(body, place), m.pale), ("meerkat\(i + 1)-chest", moved(chest, place), min(1, m.pale + 0.2)),
+                ("meerkat\(i + 1)-arm", moved(arm, place), m.pale - 0.1), ("meerkat\(i + 1)-ear", moved(ear, place), -0.45),
+                ("meerkat\(i + 1)-face", face, -0.7)]
+    }
+
     /// The icon, in a context `size` pixels square with y down. Laid out like Giraffe's: a 1024 grid with the tile in
-    /// the 824 square in the middle.
-    static func drawIcon(_ c: CGContext, size: CGFloat) {
+    /// the 824 square in the middle. `color` picks each piece's colour from its tint (the light icon by default).
+    static func drawIcon(_ c: CGContext, size: CGFloat, tile: (top: CGColor, bottom: CGColor)? = nil, color: (CGFloat) -> CGColor = tint) {
         c.saveGState()
         c.scaleBy(x: size / 1024, y: size / 1024)
         c.translateBy(x: 100, y: 100)
         c.scaleBy(x: 824.0 / 1024, y: 824.0 / 1024)
-        c.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: 1024, height: 1024), cornerWidth: 231, cornerHeight: 231, transform: nil))
+        c.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: 1024, height: 1024), cornerWidth: tileCorner, cornerHeight: tileCorner, transform: nil))
         c.clip()
-        let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [tint(0.12), tint(-0.04)] as CFArray, locations: nil)!
+        let colors = tile.map { [$0.top, $0.bottom] } ?? [tint(tileTop), tint(tileBottom)]
+        let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: nil)!
         c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 1024), options: [])
-        for m in family {
-            let place = CGAffineTransform(translationX: m.nose - 42.6 * m.size, y: m.top).scaledBy(x: m.size, y: m.size)
-            for (color, path) in [(tint(m.pale), body), (tint(min(1, m.pale + 0.2)), chest), (tint(m.pale - 0.1), arm),
-                                  (tint(-0.45), ear), (tint(-0.7), patch), (tint(-0.7), nose)] {
-                c.setFillColor(color); c.addPath(moved(path, place)); c.fillPath()
-            }
-        }
+        for part in iconParts { c.setFillColor(color(part.tint)); c.addPath(part.path); c.fillPath() }
         c.restoreGState()
     }
 
