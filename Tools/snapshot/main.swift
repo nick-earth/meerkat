@@ -67,4 +67,12 @@ if CommandLine.arguments.contains("--menubar") {
     c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: zoom, y: -zoom); c.translateBy(x: 0, y: Art.headroom)
     Art.drawBarInIconStyle(c, poses: poses)
     save(c.makeImage()!, "\(out)/menubar-icon-style.png")
+    // and that idea in the menu bar's own white and black, as the real item draws
+    for (name, gray) in [("dark", 1.0), ("light", 0.0)] {
+        let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: zoom, y: -zoom); c.translateBy(x: 0, y: Art.headroom)
+        Art.drawBarInIconStyle(c, poses: poses, ink: CGColor(gray: gray, alpha: 1))
+        save(c.makeImage()!, "\(out)/menubar-icon-style-\(name).png")
+    }
 }

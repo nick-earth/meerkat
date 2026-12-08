@@ -169,7 +169,10 @@ enum Art {
     /// towards the front as in the icon, a paler chest, the arm a shade deeper, and a round dark ear, eye patch and
     /// nose (docs/head/icon-style.svg is one of them). Only for Tools/snapshot's media-pack pictures of an idea the
     /// app doesn't use; real builds never have it.
-    static func drawBarInIconStyle(_ c: CGContext, poses: [Pose]) {
+    /// With `ink`, the same drawing in the menu bar's one colour (white on a dark bar, black on a light one): each
+    /// meerkat's paleness becomes a strength, the chest a little softer and the arm a little stronger, and the round
+    /// ear, eye patch and nose cut out, as the real menu bar cuts out its face.
+    static func drawBarInIconStyle(_ c: CGContext, poses: [Pose], ink: CGColor? = nil) {
         c.saveGState()
         c.clip(to: CGRect(x: -1, y: -headroom, width: width + 2, height: height + headroom))
         c.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -178,6 +181,18 @@ enum Art {
             let t = place(f, poses[slot]), g = moved(shape, t), pale = family[f].pale
             c.setBlendMode(.clear); c.addPath(g.copy(strokingWithWidth: 0.9, lineCap: .round, lineJoin: .round, miterLimit: 4)); c.fillPath()
             c.setBlendMode(.normal)
+            if let ink {
+                let strength = ink.alpha * (0.55 + 0.45 * pale)   // back ones fainter, front ones strongest
+                func paint(_ path: CGPath, _ alpha: CGFloat) {
+                    c.setBlendMode(.clear); c.addPath(path); c.fillPath()
+                    c.setBlendMode(.normal); c.setFillColor(ink.copy(alpha: alpha)!); c.addPath(path); c.fillPath()
+                }
+                paint(g, strength)
+                paint(moved(chest, t), strength * 0.62)
+                paint(moved(arm, t), strength * 0.85)
+                c.setBlendMode(.clear); for part in [ear, patch, nose] { c.addPath(moved(part, t)) }; c.fillPath()
+                continue
+            }
             for (path, shade) in [(g, pale), (moved(chest, t), min(1, pale + 0.2)), (moved(arm, t), pale - 0.1),
                                   (moved(ear, t), -0.45), (moved(patch, t), -0.7), (moved(nose, t), -0.7)] {
                 c.setFillColor(tint(shade)); c.addPath(path); c.fillPath()
