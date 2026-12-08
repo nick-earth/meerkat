@@ -60,4 +60,11 @@ if CommandLine.arguments.contains("--menubar") {
         Art.drawBar(c, poses: poses, ink: CGColor(gray: gray, alpha: 1))
         save(c.makeImage()!, "\(out)/menubar-\(name).png")
     }
+    // An idea the app doesn't use: the same item with the meerkats drawn the way the app icon draws them
+    let zoom: CGFloat = 8, w = Int(Art.width * zoom), h = Int((Art.height + Art.headroom) * zoom)
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: zoom, y: -zoom); c.translateBy(x: 0, y: Art.headroom)
+    Art.drawBarInIconStyle(c, poses: poses)
+    save(c.makeImage()!, "\(out)/menubar-icon-style.png")
 }

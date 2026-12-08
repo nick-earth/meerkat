@@ -164,6 +164,30 @@ enum Art {
         c.restoreGState()
     }
 
+    #if SNAPSHOT
+    /// The menu bar family drawn the way the app icon draws them, not in one colour: terracotta, each a little paler
+    /// towards the front as in the icon, a paler chest, the arm a shade deeper, and a round dark ear, eye patch and
+    /// nose (docs/head/icon-style.svg is one of them). Only for Tools/snapshot's media-pack pictures of an idea the
+    /// app doesn't use; real builds never have it.
+    static func drawBarInIconStyle(_ c: CGContext, poses: [Pose]) {
+        c.saveGState()
+        c.clip(to: CGRect(x: -1, y: -headroom, width: width + 2, height: height + headroom))
+        c.beginTransparencyLayer(auxiliaryInfo: nil)
+        for f in family.indices {
+            guard let slot = order.firstIndex(of: f), slot < poses.count, poses[slot].up > 0 else { continue }
+            let t = place(f, poses[slot]), g = moved(shape, t), pale = family[f].pale
+            c.setBlendMode(.clear); c.addPath(g.copy(strokingWithWidth: 0.9, lineCap: .round, lineJoin: .round, miterLimit: 4)); c.fillPath()
+            c.setBlendMode(.normal)
+            for (path, shade) in [(g, pale), (moved(chest, t), min(1, pale + 0.2)), (moved(arm, t), pale - 0.1),
+                                  (moved(ear, t), -0.45), (moved(patch, t), -0.7), (moved(nose, t), -0.7)] {
+                c.setFillColor(tint(shade)); c.addPath(path); c.fillPath()
+            }
+        }
+        c.endTransparencyLayer()
+        c.restoreGState()
+    }
+    #endif
+
     static func menuBarImage(poses: [Pose], dark: Bool) -> NSImage {
         NSImage(size: NSSize(width: width, height: height + headroom), flipped: true) { _ in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }

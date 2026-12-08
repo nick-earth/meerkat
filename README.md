@@ -41,7 +41,7 @@ Meerkat collects nothing: no accounts, analytics or tracking. It reads your own 
 
 ## Check a download
 
-Every release is built from its tag by GitHub Actions, never on a personal Mac, and GitHub records which commit and workflow made each file. To check that a download came from this repository's code:
+Every release from 1.0.1 on is built from its tag by GitHub Actions, never on a personal Mac, and GitHub records which commit and workflow made each file. (1.0.0 was built and signed on the developer's Mac, as its release notes say.) To check that a download came from this repository's code:
 
 ```bash
 gh attestation verify Meerkat.dmg --repo nick-earth/meerkat
@@ -72,7 +72,9 @@ Tools/snapshot/snapshot.sh
 ## Release
 
 ```bash
-./release.sh 1.0.1
+./release.sh 1.0.2
 ```
 
-This tags `main` and pushes the tag. GitHub Actions then builds, signs and notarizes Meerkat and makes a draft release. Approve the run, read the draft and publish it.
+This tags `main` and pushes the tag. GitHub Actions then asks for the release to be approved, builds, signs and notarizes Meerkat, records where the files came from and makes a draft release with `Meerkat.dmg` (for people) and `Meerkat.zip` (for the updater). Read the draft and publish it.
+
+GitHub runs the checks on every pull request and every push to `main`, and scans the code with CodeQL.
