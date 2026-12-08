@@ -1,0 +1,29 @@
+# Every pull request and every push to main: build the app on a Mac and check it runs.
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-26
+    steps:
+      # pinned to a commit, so a changed tag upstream can't change what runs here
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0             # the build number is the commit count
+          persist-credentials: false # the checks never need to push
+      - name: Build the app
+        run: ./build.sh
+      - name: Both Mac types are inside, and the signature holds
+        run: |
+          lipo -archs build/Meerkat.app/Contents/MacOS/Meerkat | grep -q "x86_64 arm64\|arm64 x86_64"
+          codesign --verify --strict --verbose build/Meerkat.app
+      - name: It finds a server listening on a port
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          build/Meerkat.app/Contents/MacOS/Meerkat --list | tee "$RUNNER_TEMP/list.txt"
+          grep -q "8765" "$RUNNER_TEMP/list.txt"
