@@ -49,7 +49,7 @@ jobs:
   check:
     needs: needed
     if: needs.needed.outputs.test == 'true'
-    runs-on: macos-26
+    runs-on: macos-26-intel   # GitHub's Apple silicon Macs (macos-26) are often all taken; these start at once and build for both kinds
     steps:
       # pinned to a commit, so a changed tag upstream can't change what runs here
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -67,6 +67,8 @@ jobs:
       - name: It finds a server listening on a port
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &
-          sleep 2
+          # until it answers: a slow Mac can need more than a couple of seconds
+          for i in $(seq 100); do nc -z 127.0.0.1 8765 2>/dev/null && break; sleep 0.3; done
+          nc -z 127.0.0.1 8765 || { echo "The test's own server never started, so this proves nothing about Meerkat"; exit 1; }
           build/Meerkat.app/Contents/MacOS/Meerkat --list | tee "$RUNNER_TEMP/list.txt"
           grep -q "8765" "$RUNNER_TEMP/list.txt"
