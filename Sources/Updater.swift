@@ -3,9 +3,8 @@ import Security
 
 /// Keeps Meerkat up to date from its GitHub releases.
 ///
-/// Checking is something people choose: from its second launch the panel asks once, and the answer can be changed in the
-/// menu bar icon's right-click menu. Meerkat never puts a window in front by itself: a new version found in the background waits in
-/// the panel until it's opened. A check only asks GitHub for the newest release; it sends nothing about the person or their projects.
+/// Checking is something people choose: Meerkat asks once, on its second launch, and the answer can be changed in the
+/// menu bar icon's right-click menu. A check only asks GitHub for the newest release; it sends nothing about the person or their projects.
 /// An update is installed only if it's signed with the same Apple Developer ID as Meerkat and notarized by Apple, so a
 /// tampered download, or a release someone else made, can never replace the app.
 @MainActor
@@ -36,15 +35,6 @@ final class Updater: ObservableObject {
         didSet { defaults.set(automatic, forKey: "checkForUpdates"); if automatic == true { checkIfDue() } }
     }
     @Published private(set) var busy = false
-    /// The panel asks whether to check automatically until this is answered.
-    @Published private(set) var asking = false
-    /// A version found by a background check, offered in the panel.
-    @Published private(set) var available: String?
-    private var waiting: Release?
-    /// The answer to a check someone asked for, shown in the panel (never in an alert: Meerkat has no window to put
-    /// one in front of, and an alert would take focus from the app you're in).
-    enum Status: Equatable { case checking, upToDate, failed(String) }
-    @Published var status: Status?
     private var timer: Timer?
 
     private init() {
@@ -58,8 +48,10 @@ final class Updater: ObservableObject {
         removeLeftovers()
         let launches = defaults.integer(forKey: "launches") + 1
         defaults.set(launches, forKey: "launches")
-        // Not on the very first launch: that one is for choosing a folder and looking around.
-        asking = automatic == nil && launches >= 2
+        // Not on the very first launch: that one is for looking around.
+        if automatic == nil && launches >= 2 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.ask() }
+        }
         checkIfDue()
         timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in Task { @MainActor in Updater.shared.checkIfDue() } }
         #endif
@@ -74,16 +66,14 @@ final class Updater: ObservableObject {
         }
     }
 
-    /// The answer to the panel's question.
-    func answer(_ yes: Bool) {
-        asking = false
-        automatic = yes
-    }
-
-    /// Opens the window for the version a background check found.
-    func showAvailable() {
-        guard let waiting else { return }
-        offer(waiting)
+    private func ask() {
+        let alert = NSAlert()
+        alert.messageText = "Check for updates automatically?"
+        alert.informativeText = "Meerkat can look for a new version once a day. It only asks GitHub for the newest version number and sends nothing about you or your projects. You can change this by right-clicking Meerkat in the menu bar."
+        alert.addButton(withTitle: "Check Automatically")
+        alert.addButton(withTitle: "Don’t Check")
+        NSApp.activate(ignoringOtherApps: true)   // a menu bar app's alert would otherwise open behind the app you're in
+        automatic = alert.runModal() == .alertFirstButtonReturn
     }
 
     private func checkIfDue() {
@@ -106,7 +96,6 @@ final class Updater: ObservableObject {
     func check(manual: Bool) async {
         guard !busy else { return }
         busy = true
-        if manual { status = .checking }
         var found: Release?
         do {
             var request = URLRequest(url: Self.feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -118,18 +107,16 @@ final class Updater: ObservableObject {
             defaults.set(Date(), forKey: "lastUpdateCheck")
         } catch {
             busy = false
-            if manual { status = .failed((error as? Problem)?.errorDescription ?? error.localizedDescription) }
+            if manual { tell("Couldn’t check for updates", (error as? Problem)?.errorDescription ?? error.localizedDescription) }
             return
         }
         busy = false
         guard let release = found, Self.newer(release.version, than: current) else {
-            if manual { status = .upToDate }
+            if manual { tell("You’re up to date", "Meerkat \(current) is the newest version.") }
             return
         }
         if !manual && defaults.string(forKey: "skippedVersion") == release.version { return }
-        if manual { status = nil }
-        waiting = release
-        available = release.version
+        offer(release)
     }
 
     private var prompt: UpdatePrompt?
@@ -141,9 +128,7 @@ final class Updater: ObservableObject {
         p.actions = .init(
             install: { [weak self] in self?.installing = Task { [weak self] in await self?.install(release) } },
             later: { [weak self] in self?.dismiss() },
-            skip: { [weak self] in
-                self?.defaults.set(release.version, forKey: "skippedVersion"); self?.available = nil; self?.waiting = nil; self?.dismiss()
-            },
+            skip: { [weak self] in self?.defaults.set(release.version, forKey: "skippedVersion"); self?.dismiss() },
             cancel: { [weak self] in self?.installing?.cancel() })
         prompt = p
         p.show()
@@ -157,7 +142,6 @@ final class Updater: ObservableObject {
         case feed(Int), noDownload, download(Int), unzip, missing, notOurs, notNotarized, notNewer, translocated, cantWrite
         var errorDescription: String? {
             switch self {
-            case .feed(404): return "No version has been published yet."
             case .feed(let code): return "GitHub answered with an error (\(code)). Try again later."
             case .noDownload: return "That release has no Meerkat.zip to download."
             case .download(let code): return "The download failed (\(code)). Try again later."
@@ -166,7 +150,7 @@ final class Updater: ObservableObject {
             case .notNotarized: return "Apple hasn’t approved the download, so it wasn’t installed."
             case .notNewer: return "The download isn’t newer than this copy of Meerkat."
             case .translocated: return "Move Meerkat to your Applications folder first, then check again."
-            case .cantWrite: return "Meerkat can’t replace itself where it is. Download the new version from github.com/nick-earth/meerkat."
+            case .cantWrite: return "Meerkat can’t replace itself where it is. Download the new version from meerkat.nick.earth."
             }
         }
     }
@@ -237,7 +221,7 @@ final class Updater: ObservableObject {
             dismiss()
         } catch {
             let message = (error as? Problem)?.errorDescription ?? error.localizedDescription
-            if let prompt, prompt.isShowing { prompt.phase = .failed(message) } else { status = .failed(message) }
+            if let prompt, prompt.isShowing { prompt.phase = .failed(message) } else { tell("Couldn’t update Meerkat", message) }
         }
     }
 
@@ -317,4 +301,11 @@ final class Updater: ObservableObject {
         NSApp.terminate(nil)
     }
 
+    private func tell(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 }

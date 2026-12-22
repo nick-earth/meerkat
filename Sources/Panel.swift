@@ -45,6 +45,7 @@ final class StatusPanel: NSObject, NSWindowDelegate {
     }
 
     private func showMenu() {
+        store.refreshLogin()
         let menu = NSMenu()
         menu.autoenablesItems = false
         func add(_ title: String, _ action: Selector, key: String = "", on: Bool = false) {
@@ -56,7 +57,11 @@ final class StatusPanel: NSObject, NSWindowDelegate {
         add("About Meerkat", #selector(about))
         menu.addItem(.separator())
         add("Open at Login", #selector(toggleLogin), on: store.openAtLogin)
-        add("Check for Updates…", #selector(checkUpdates))
+        if Updater.shared.busy {
+            menu.addItem(NSMenuItem(title: "Checking for Updates…", action: nil, keyEquivalent: ""))   // no action: shown disabled
+        } else {
+            add("Check for Updates…", #selector(checkUpdates))
+        }
         add("Check for Updates Automatically", #selector(toggleAutomatic), on: Updater.shared.automatic == true)
         menu.addItem(.separator())
         add("Quit Meerkat", #selector(quit), key: "q")
@@ -85,14 +90,12 @@ final class StatusPanel: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
-    @objc private func toggleLogin() { store.setOpenAtLogin(!store.openAtLogin) }
-    /// The answer shows in the panel, so open it alongside the check.
-    @objc private func checkUpdates() {
-        DispatchQueue.main.async {
-            self.open()
-            Task { await Updater.shared.check(manual: true) }
-        }
+    /// If macOS refuses, the panel opens to say so (once the menu has gone).
+    @objc private func toggleLogin() {
+        store.setOpenAtLogin(!store.openAtLogin)
+        if store.loginProblem { DispatchQueue.main.async { self.open() } }
     }
+    @objc private func checkUpdates() { Task { await Updater.shared.check(manual: true) } }
     @objc private func toggleAutomatic() { Updater.shared.automatic = !(Updater.shared.automatic ?? false) }
     @objc private func quit() { NSApp.terminate(nil) }
 
@@ -147,8 +150,6 @@ final class StatusPanel: NSObject, NSWindowDelegate {
         monitors = []
         button.highlight(false)
         store.panelClosed()
-        // A finished check's answer has been seen once the panel closes.
-        if let status = Updater.shared.status, status != .checking { Updater.shared.status = nil }
         window.delegate = nil
         window.ignoresMouseEvents = true
         NSAnimationContext.runAnimationGroup { context in

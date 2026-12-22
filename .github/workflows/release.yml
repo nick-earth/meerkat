@@ -22,6 +22,12 @@ jobs:
           fetch-depth: 0             # the build number is the commit count
           persist-credentials: false
 
+      # before the signing keys arrive, so a release that fails its checks never gets signed
+      - name: Run the checks
+        run: |
+          ./build.sh
+          ./test.sh
+
       - name: Put the signing certificate and notarization key in place
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}

@@ -145,6 +145,43 @@ if let found {
 }
 if server.isRunning { server.terminate() }
 
+// MARK: Servers that don't go quietly
+
+section("Stop: a server that closes its port but keeps running isn't called stopped")
+func python(_ code: String) -> Process {
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/python3"); p.arguments = ["-c", code]
+    p.currentDirectoryURL = site; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+    try! p.run(); return p
+}
+let listen = "import os,signal,socket,time\ns=socket.socket(); s.bind(('127.0.0.1',%d)); s.listen()\n"
+let wait = "end=time.time()+60\nwhile time.time()<end: time.sleep(0.1)"
+// one stops listening when asked to quit, and stays; the other's main process quits but its worker ignores the request
+let lingers = python(String(format: listen, port + 1) + "signal.signal(signal.SIGTERM, lambda *a: s.close())\n" + wait)
+let leaves = python(String(format: listen, port + 2) + "if os.fork()==0: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" + wait)
+MainActor.assumeIsolated {
+    let store = ServerStore()
+    store.start()
+    func until(_ seconds: Double, _ done: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        return done()
+    }
+    @MainActor func on(_ port: Int) -> Server? { store.servers.first { $0.ports == [port] } }
+    check(until(5) { on(port + 1) != nil && on(port + 2)?.members.count == 2 }, "both are found, one with its worker")
+    if let a = on(port + 1), let b = on(port + 2) {
+        store.stop(a); store.stop(b)
+        check(until(3) { !Scanner.listening().contains { $0.ports.contains(port + 1) } }, "the first closes its port")
+        _ = until(1.5) { false }
+        check(lingers.isRunning && on(port + 1) != nil && store.notice.isEmpty, "it stays listed, not called stopped, while it's still running")
+        check(until(8) { on(port + 1).map { store.stops[$0.key] == .stubborn } ?? false }, "Force Stop is offered for it")
+        check(until(3) { on(port + 2).map { $0.key != b.key && store.stops[$0.key] == .stubborn } ?? false }, "and for a worker left behind by its main process")
+        for server in [on(port + 1), on(port + 2)].compactMap({ $0 }) { store.stop(server) }
+        check(until(5) { on(port + 1) == nil && on(port + 2) == nil }, "Force Stop ends both, and they leave the list")
+        check(store.notice.hasPrefix("Stopped"), "only then does it say stopped")
+    }
+}
+for p in [lingers, leaves] where p.isRunning { kill(p.processIdentifier, SIGKILL) }
+
 // MARK: Telling dev servers from everything else
 
 section("Telling dev servers from everything else")
@@ -163,6 +200,17 @@ check(Scanner.tool(["node", "/x/node_modules/.bin/vite"]) == "vite", "vite is na
 check(Scanner.tool(["node", "/x/node_modules/@astrojs/cli/bin.js"]) == "@astrojs/cli", "a scoped package keeps its scope")
 check(Scanner.tool(["python3", "-m", "http.server"]) == "http.server", "python -m names its module")
 check(Scanner.tool(["node", "-e", "require('http')"]) == "", "inline code has no tool name")
+
+check(Scanner.tool(["node", "--port", "3000", "server.js"]) == "server.js", "an option's value isn't taken for the script")
+check(Scanner.tool(["api", "--token", "s3cret"]) == "", "a secret passed as an option is never shown")
+check(Scanner.tool(["api", "-m", "s3cret"]) == "", "-m only names a module for python")
+check(Scanner.tool(["hugo", "server", "--port", "3000"]) == "server", "a plain command keeps its name")
+func at(_ path: String) -> Server {
+    let key = ProcessKey(pid: 99999, startSeconds: 1, startMicroseconds: 0)
+    return Server(key: key, members: [key], ports: [5432], name: "x", tool: "", folder: "/", path: path, app: nil)
+}
+check(at("/usr/libexec/rapportd").isSystem, "macOS's own programs can't be stopped")
+check(!at("/usr/local/opt/postgresql/bin/postgres").isSystem, "Homebrew's on an Intel Mac can")
 
 // MARK: The menu bar
 
