@@ -30,7 +30,6 @@ struct Server: Identifiable, Equatable {
     let path: String
 
     var id: ProcessKey { key }
-    /// The app a process belongs to, for showing its icon: /Applications/Figma.app for its helper deep inside.
     /// The app it belongs to, worked out once when the scan finds it (views ask for it on every redraw).
     let app: String?
 
@@ -43,7 +42,10 @@ struct Server: Identifiable, Equatable {
         return info?["CFBundleIconFile"] != nil || info?["CFBundleIconName"] != nil ? app : nil
     }
     /// Part of macOS itself, which starts these again by itself, so Meerkat never offers to stop them.
-    var isSystem: Bool { ["/usr/", "/System/", "/Library/Apple/"].contains { path.hasPrefix($0) } }
+    /// /usr/local isn't: that's where Homebrew puts things on Intel Macs.
+    var isSystem: Bool {
+        !path.hasPrefix("/usr/local/") && ["/usr/", "/System/", "/Library/Apple/"].contains { path.hasPrefix($0) }
+    }
     /// What to call it: the app's name, or the program's.
     var label: String { app.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? name }
     var started: Date { Date(timeIntervalSince1970: TimeInterval(key.startSeconds)) }
@@ -150,7 +152,10 @@ enum Scanner {
         }.sorted { ($0.ports[0], $0.key.pid) < ($1.ports[0], $1.key.pid) }
     }
 
-    /// "vite" for node …/node_modules/.bin/vite, "http.server" for python -m http.server.
+    private static let scripts: Set<String> = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "py", "rb", "php", "pl", "sh", "jar"]
+
+    /// "vite" for node …/node_modules/.bin/vite, "http.server" for python -m http.server. This is shown in the panel, so
+    /// it must never be an option's value (`--token abc`): after an option, only something named like a script counts.
     static func tool(_ arguments: [String]) -> String {
         let rest = Array(arguments.dropFirst())
         for argument in rest {
@@ -161,9 +166,16 @@ enum Scanner {
                 return next.hasPrefix("@") && i + 2 < parts.count ? "\(next)/\(parts[i + 2])" : next
             }
         }
-        if let i = rest.firstIndex(of: "-m"), i + 1 < rest.count { return rest[i + 1] }
-        if rest.first == "-c" || rest.first == "-e" { return "" }
-        return (rest.first { !$0.hasPrefix("-") && !$0.isEmpty } as NSString?)?.lastPathComponent ?? ""
+        let python = ((arguments.first ?? "") as NSString).lastPathComponent.lowercased().hasPrefix("python")
+        var afterOption = false     // the last argument was an option that may take this one as its value
+        for (i, argument) in rest.enumerated() where !argument.isEmpty {
+            if python, argument == "-m" { return i + 1 < rest.count ? rest[i + 1] : "" }
+            if argument == "-c" || argument == "-e" { return "" }     // inline code
+            if argument.hasPrefix("-") { afterOption = afterOption || !argument.contains("="); continue }
+            let name = (argument as NSString).lastPathComponent
+            if !afterOption || scripts.contains((name as NSString).pathExtension.lowercased()) { return name }
+        }
+        return ""
     }
 
     // MARK: libproc

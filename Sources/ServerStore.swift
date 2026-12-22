@@ -71,12 +71,27 @@ final class ServerStore: ObservableObject {
         }
     }
 
-    private func apply(_ new: [Server], _ newOthers: [Server]) {
+    private func apply(_ found: [Server], _ newOthers: [Server]) {
         scanning = false
         let now = Date(), old = servers
+        var new = found, states = stops
+        // Closing its port isn't the same as quitting: a server can stop listening and hang on (waiting for open
+        // connections, say). One that was asked to stop stays in the list until its processes have really gone.
+        for (key, state) in stops where !found.contains(where: { $0.key == key }) {
+            guard let server = old.first(where: { $0.key == key }) else { continue }
+            let left = server.members.filter(Scanner.isRunning)
+            if let heir = found.first(where: { !Set($0.members).isDisjoint(with: left) }) {
+                // The main process went but a worker still holds the port, so the worker's row carries on the stop.
+                states[key] = nil
+                if states[heir.key] == nil { states[heir.key] = state }
+            } else if !left.isEmpty {
+                new.append(Server(key: key, members: left, ports: server.ports, name: server.name, tool: server.tool,
+                                  folder: server.folder, path: server.path, app: server.app))
+            }
+        }
+        new.sort { ($0.ports[0], $0.key.pid) < ($1.ports[0], $1.key.pid) }
         let live = Set(new.map(\.key)), known = Set(old.map(\.key))
-        var states = stops
-        for (key, state) in stops {
+        for (key, state) in states {
             if !live.contains(key) {
                 states[key] = nil
                 if let server = old.first(where: { $0.key == key }) {
@@ -165,15 +180,21 @@ final class ServerStore: ObservableObject {
     /// Called as the menu panel opens.
     func panelOpened() {
         notice = ""
-        loginProblem = false
         hovered = nil
+        hoveredOther = nil
         panelOpen = true
         publishStats()
-        openAtLogin = SMAppService.mainApp.status == .enabled
+        refreshLogin()
         refresh()
     }
 
-    func panelClosed() { panelOpen = false }
+    func panelClosed() {
+        panelOpen = false
+        loginProblem = false     // it's been seen
+    }
+
+    /// It can be changed in System Settings too, so it's read again whenever it's about to be shown.
+    func refreshLogin() { openAtLogin = SMAppService.mainApp.status == .enabled }
 
     #if SNAPSHOT
     /// Made-up servers for Tools/snapshot, so its pictures never show what's running on the Mac that drew them.
@@ -185,11 +206,12 @@ final class ServerStore: ObservableObject {
     func setOpenAtLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginProblem = false
+            refreshLogin()
+            loginProblem = on != openAtLogin     // macOS can accept it and still wait for approval in System Settings
         } catch {
+            refreshLogin()
             loginProblem = true
         }
-        openAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
 

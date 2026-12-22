@@ -16,7 +16,7 @@
 
 Meerkat keeps a lookout in your menu bar: one meerkat for each dev server running on your Mac, up to five. A new one pops up when a server starts and ducks down when it stops, a busy one does a little hop, and with nothing running one just peeks over the edge. Click it to see every server with its port, folder, uptime, memory and processor use. From there you can open it in your browser, show its folder or stop it.
 
-It lives only in the menu bar, with no window or Dock icon, and opening it never takes focus from the app you're in.
+It lives only in the menu bar, with no window or Dock icon, and opening the panel never takes focus from the app you're in.
 
 <p align="center">
   <picture>
@@ -33,7 +33,7 @@ Meerkat is signed with a Developer ID and notarized by Apple, so it opens withou
 
 ## Updates
 
-From its second launch the panel asks once whether to check for updates. If you say yes, it looks once a day; you can change that, or check now, from the menu you get by right-clicking the menu bar icon. A new version shows as a line in the panel, never as a window popping up over your work. It installs with one click, but only if the download is signed with Meerkat's Developer ID, notarized by Apple and newer than the copy you have.
+On its second launch Meerkat asks once whether to check for updates. If you say yes, it looks once a day; you can change that, or check now, from the menu you get by right-clicking the menu bar icon. When there's a new version, a small window opens to show what's new, and you can install it, leave it for later or skip that version. It installs with one click, but only if the download is signed with Meerkat's Developer ID, notarized by Apple and newer than the copy you have.
 
 ## Privacy
 

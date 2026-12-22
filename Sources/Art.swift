@@ -212,22 +212,40 @@ enum Art {
         }
     }
 
-    /// The meerkats as a template image `zoom` times the menu bar's size, for the panel: it takes the colour of the text
-    /// around it. `ground` adds a short line along the bottom for them to peek over.
-    static func panelImage(poses: [Pose], zoom: CGFloat, ground: Bool = false) -> NSImage {
-        let image = NSImage(size: NSSize(width: width * zoom, height: (height + headroom) * zoom), flipped: true) { rect in
+    /// The panel's picture for nothing running: one meerkat, head and neck out of its burrow, over a low mound of earth
+    /// that thins away to nothing at both ends. A template image, so it takes the colour of the text around it.
+    static let quietSize = CGSize(width: 54, height: 33)
+    static let quietImage: NSImage = {
+        let image = NSImage(size: quietSize, flipped: true) { _ in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            c.scaleBy(x: zoom, y: zoom); c.translateBy(x: 0, y: headroom)
-            drawBar(c, poses: poses, ink: CGColor(gray: 0, alpha: 1))
-            if ground {
-                c.setFillColor(CGColor(gray: 0, alpha: 0.5))
-                c.fill(CGRect(x: 0, y: height - 0.6, width: width, height: 0.6))
+            let middle = quietSize.width / 2, rim: CGFloat = 23.5, floor: CGFloat = 32, half: CGFloat = 26, k: CGFloat = 0.98
+            let t = CGAffineTransform(translationX: middle - 27 * k, y: 1).scaledBy(x: k, y: k)   // its neck in the middle
+            let mound = CGMutablePath()
+            mound.move(to: CGPoint(x: middle - half, y: floor))
+            mound.addCurve(to: CGPoint(x: middle, y: rim), control1: CGPoint(x: middle - half * 0.58, y: floor), control2: CGPoint(x: middle - half * 0.58, y: rim))
+            mound.addCurve(to: CGPoint(x: middle + half, y: floor), control1: CGPoint(x: middle + half * 0.58, y: rim), control2: CGPoint(x: middle + half * 0.58, y: floor))
+            mound.closeSubpath()
+
+            func paint(_ path: CGPath, _ alpha: CGFloat) {
+                c.setBlendMode(.clear); c.addPath(path); c.fillPath()
+                c.setBlendMode(.normal); c.setFillColor(CGColor(gray: 0, alpha: alpha)); c.addPath(path); c.fillPath()
             }
+            c.beginTransparencyLayer(auxiliaryInfo: nil)      // so the cut-outs clear only this
+            c.saveGState()
+            c.clip(to: CGRect(x: 0, y: 0, width: quietSize.width, height: rim + 4))   // the rest of it is down the burrow
+            paint(moved(body, t), 1)
+            paint(moved(chest, t), 0.62)
+            c.setBlendMode(.clear); for part in face { c.addPath(moved(part, t)) }; c.fillPath()
+            c.restoreGState()
+            // a thin gap round the mound keeps the two apart, as between the meerkats in the bar
+            c.setBlendMode(.clear); c.addPath(mound.copy(strokingWithWidth: 2.2, lineCap: .round, lineJoin: .round, miterLimit: 4)); c.fillPath()
+            paint(mound, 0.5)
+            c.endTransparencyLayer()
             return true
         }
         image.isTemplate = true
         return image
-    }
+    }()
 
     /// The symbol on the disk image's drive icon: the whole family standing, as in the menu bar, in black (the far
     /// ones fainter, so they come out a lighter terracotta on the drive).

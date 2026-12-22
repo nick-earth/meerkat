@@ -106,16 +106,17 @@ struct ServerRow: View {
                         .accessibilityLabel("Force stop \(server.project) on port \(String(server.ports[0]))")
                 } else {
                     // Always there for the keyboard and VoiceOver, but drawn only under the pointer, so the list stays calm.
+                    // Only the picture fades: fading the button itself would hide it from VoiceOver too.
                     Button { store.stop(server) } label: {
                         Image(systemName: "stop.fill").font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.secondary)
                             .frame(width: 22, height: 22)
                             .background(Color.primary.opacity(0.1), in: Circle())
+                            .opacity(hovered && !waiting ? 1 : 0)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .disabled(waiting)
-                    .opacity(hovered && !waiting ? 1 : 0)
                     .help("Stop \(server.project)")
                     .accessibilityLabel("Stop \(server.project) on port \(String(server.ports[0]))")
                 }
@@ -140,12 +141,14 @@ struct ServerRow: View {
                 NSPasteboard.general.setString(server.url.absoluteString, forType: .string)
             }
             Button("Show Folder in Finder") { store.dismissPanel(); NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: server.folder)]) }
+            Divider()
+            Button(state == .stubborn ? "Force Stop \(server.project)" : "Stop \(server.project)") { store.stop(server) }.disabled(waiting)
         }
     }
 }
 
 /// Programs listening on a port that aren't your dev servers (apps, helpers, tools), with every copy of one program
-/// on a single row. Shown for reference, quieter than the servers, and never stopped from here.
+/// on a single row. Shown for reference, quieter than the servers, and stopped only from the right-click menu.
 struct OtherRow: View {
     @ObservedObject var store: ServerStore
     let group: [Server]
@@ -245,7 +248,6 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Header(store: store).padding(.horizontal, 8).padding(.top, 3).padding(.bottom, 4)
-            UpdateBanner(store: store)
             if listHeight > 520 {
                 ScrollView { ServerList(store: store) }.frame(height: 520)
             } else {
@@ -261,61 +263,11 @@ struct PanelView: View {
     }
 }
 
-/// Updates live in the panel, so Meerkat never puts a window in front of your work by itself: a one-time question about
-/// checking automatically, then a line when a new version is ready.
-struct UpdateBanner: View {
-    @ObservedObject var store: ServerStore
-    @ObservedObject private var updater = Updater.shared
-
-    var body: some View {
-        if updater.asking {
-            row("Check for updates automatically?", "Once a day, asking GitHub only for the newest version.") {
-                Button("Don’t Check") { updater.answer(false) }
-                Button("Check") { updater.answer(true) }.keyboardShortcut(.defaultAction)
-            }
-        } else if let status = updater.status {
-            switch status {
-            case .checking:
-                row("Checking for updates…", nil) { ProgressView().controlSize(.small) }
-            case .upToDate:
-                row("Meerkat is up to date", "You have the newest version, \(updater.current).") {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 16))
-                }
-            case .failed(let why):
-                row("Couldn’t check for updates", why) {
-                    Button("Try Again") { Task { await updater.check(manual: true) } }
-                }
-            }
-        } else if let version = updater.available {
-            row("Meerkat \(version) is available", nil) {
-                Button("Details…") { store.dismissPanel(); updater.showAvailable() }.keyboardShortcut(.defaultAction)
-            }
-        }
-    }
-
-    private func row(_ title: String, _ detail: String?, @ViewBuilder buttons: () -> some View) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.subheadline.weight(.medium))
-                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: 0)
-            buttons().controlSize(.small)
-        }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)))
-        .padding(.horizontal, 2).padding(.bottom, 4)
-    }
-}
-
-/// Nothing running: the menu bar's meerkat, peeking over the edge, and a line on what happens next.
+/// Nothing running: a meerkat peeking out of its burrow, and a line on what happens next.
 struct Quiet: View {
-    private static let peeking = Art.panelImage(poses: [Art.Pose(up: 1, peek: 1)], zoom: 2.4, ground: true)
-
     var body: some View {
         HStack(spacing: 12) {
-            Image(nsImage: Self.peeking).renderingMode(.template).foregroundStyle(.secondary)
-                .frame(width: Art.width * 2.4, height: (Art.height + Art.headroom) * 2.4).clipped()
+            Image(nsImage: Art.quietImage).renderingMode(.template).foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("All quiet").font(.system(size: 13, weight: .semibold))
